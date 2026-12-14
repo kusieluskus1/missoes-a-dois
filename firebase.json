@@ -1,0 +1,10 @@
+{
+  "hosting": {
+    "public": "missoes-a-dois Final",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

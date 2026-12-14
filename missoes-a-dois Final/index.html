@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <title>Missões a Dois</title>
+  <meta name="theme-color" content="#12061f">
+  <meta name="description" content="Mapa de missões do casal: localização, chat e relacionamento.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+  <!-- Tela de carregamento -->
+  <div id="splash" class="screen splash">
+    <div class="logo-big">MISSÕES<br><span>A DOIS</span></div>
+    <div class="loader"></div>
+  </div>
+
+  <!-- Login / cadastro -->
+  <section id="screen-auth" class="screen center hidden">
+    <div class="card auth-card">
+      <div class="logo-big small">MISSÕES<br><span>A DOIS</span></div>
+
+      <button class="btn google" data-act="google" id="google-btn">
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        Continuar com Google
+      </button>
+      <div class="or">ou</div>
+
+      <div class="seg" id="method-seg">
+        <button data-act="auth-method" data-m="email" class="on">✉️ E-mail</button>
+        <button data-act="auth-method" data-m="phone">📱 Telefone</button>
+      </div>
+
+      <div id="email-box">
+        <div class="seg small" id="auth-seg">
+          <button data-act="auth-mode" data-mode="in" class="on">Entrar</button>
+          <button data-act="auth-mode" data-mode="up">Criar conta</button>
+        </div>
+        <form id="auth-form" autocomplete="on">
+          <label class="f up-only hidden">Seu nome<input name="nome" maxlength="30" placeholder="Ex: Rafael"></label>
+          <label class="f">E-mail<input name="email" type="email" required autocomplete="email"></label>
+          <label class="f">Senha<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>
+          <button class="btn primary big" type="submit" id="auth-submit">ENTRAR</button>
+          <button class="link" type="button" data-act="reset-pw">Esqueci minha senha</button>
+        </form>
+      </div>
+
+      <div id="phone-box" class="hidden">
+        <form id="phone-form">
+          <label class="f">Seu celular<input name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required></label>
+          <p class="hint">Vamos enviar um código por SMS.</p>
+          <button class="btn primary big" type="submit" id="phone-send">ENVIAR CÓDIGO</button>
+        </form>
+        <form id="code-form" class="hidden">
+          <p class="muted" id="code-info"></p>
+          <label class="f">Código do SMS<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required style="letter-spacing:.3em;font-size:22px;text-align:center"></label>
+          <button class="btn primary big" type="submit" id="code-send">CONFIRMAR</button>
+          <button class="link" type="button" data-act="phone-back">Trocar número / reenviar</button>
+        </form>
+      </div>
+
+      <p class="err" id="auth-err"></p>
+      <div id="recaptcha"></div>
+    </div>
+  </section>
+
+  <!-- Conectar o casal -->
+  <section id="screen-couple" class="screen center hidden">
+    <div class="card auth-card">
+      <h2 class="h-gta">CONECTE O CASAL</h2>
+      <label class="f">Seu nome<input id="couple-name" maxlength="30" placeholder="Como seu amor te chama?"></label>
+      <p class="muted">Uma pessoa cria o casal e envia o código. A outra entra com esse código.</p>
+      <button class="btn primary big" data-act="couple-create">CRIAR CASAL</button>
+      <div class="or">ou</div>
+      <form id="join-form">
+        <label class="f">Código do casal<input name="code" maxlength="6" placeholder="EX: K7P2QM" style="text-transform:uppercase;letter-spacing:.2em"></label>
+        <button class="btn big" type="submit">ENTRAR COM CÓDIGO</button>
+      </form>
+      <p class="err" id="couple-err"></p>
+      <button class="link" data-act="logout">Sair da conta</button>
+    </div>
+  </section>
+
+  <!-- App principal -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="brand">MISSÕES <span>A DOIS</span></div>
+      <div class="hud-stats" id="hud-stats"></div>
+      <button class="avatar-btn" data-act="profile" id="avatar-btn" aria-label="Perfil">?</button>
+    </header>
+    <div id="demo-banner" class="demo-banner hidden">MODO DEMO · dados só neste aparelho · <button data-act="profile">configurar</button></div>
+
+    <main>
+      <!-- MAPA -->
+      <section id="tab-map" class="tab active">
+        <div id="map"></div>
+        <div class="map-top">
+          <form id="search-form" class="search">
+            <span>🔎</span>
+            <input id="search-input" placeholder="Buscar comércio ou endereço" autocomplete="off">
+          </form>
+          <div id="search-results" class="search-results hidden"></div>
+          <div class="chips">
+            <button class="chip" id="chip-pois" data-act="toggle-pois">🏪 Comércios</button>
+            <button class="chip" data-act="pick-hint">📍 Segure no mapa para marcar um ponto</button>
+          </div>
+        </div>
+        <div class="map-ctrls">
+          <button class="ctrl" data-act="center-me" title="Eu">◎</button>
+          <button class="ctrl her" data-act="center-partner" title="Ela">♥</button>
+          <button class="ctrl" data-act="fit-all" title="Ver tudo">⤢</button>
+        </div>
+        <button class="fab" data-act="new-mission">＋ NOVA MISSÃO</button>
+        <div id="drawer" class="drawer">
+          <button class="drawer-head" data-act="toggle-drawer">
+            <span class="grab"></span>
+            <span id="drawer-title">MISSÕES</span>
+          </button>
+          <div class="seg small" id="drawer-seg"></div>
+          <div id="drawer-list" class="mlist"></div>
+        </div>
+      </section>
+
+      <!-- LOCALIZAÇÃO -->
+      <section id="tab-loc" class="tab scroll">
+        <div class="pad" id="loc-view"></div>
+      </section>
+
+      <!-- CHAT -->
+      <section id="tab-chat" class="tab chat">
+        <div id="chat-list" class="chat-list"></div>
+        <div class="quick" id="quick"></div>
+        <form id="chat-form" class="chat-bar">
+          <input id="chat-input" placeholder="Mensagem…" autocomplete="off" maxlength="1000">
+          <button class="send" type="submit" aria-label="Enviar">➤</button>
+        </form>
+      </section>
+
+      <!-- RELACIONAMENTO -->
+      <section id="tab-rel" class="tab scroll">
+        <div id="rel-view"></div>
+      </section>
+    </main>
+
+    <nav class="tabbar">
+      <button data-tab="map" class="on"><i>🗺️</i>Mapa<b class="badge hidden" id="badge-map"></b></button>
+      <button data-tab="loc"><i>📍</i>Localização</button>
+      <button data-tab="chat"><i>💬</i>Chat<b class="badge hidden" id="badge-chat"></b></button>
+      <button data-tab="rel"><i>💞</i>Relacionamento</button>
+    </nav>
+  </div>
+
+  <!-- Folha inferior (formulários e detalhes) -->
+  <div id="sheet-wrap" class="sheet-wrap hidden">
+    <div class="sheet-bg" data-act="close-sheet"></div>
+    <div class="sheet" id="sheet"></div>
+  </div>
+
+  <div id="overlay" class="big-overlay hidden"></div>
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

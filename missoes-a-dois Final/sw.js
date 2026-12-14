@@ -1,8 +1,8 @@
 // Service worker: deixa o app instalável e abre rápido mesmo com internet ruim.
-const CACHE = 'missoes-v6';
+const CACHE = 'missoes-v7';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './firebase-config.js',
-  './avatar3d.js', './scene.js', './backend-firebase.js', './backend-demo.js', './manifest.webmanifest',
+  './avatar3d.js', './scene.js', './fundo-relacionamento.jpg', './backend-firebase.js', './backend-demo.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 

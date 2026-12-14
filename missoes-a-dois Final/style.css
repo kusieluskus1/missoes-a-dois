@@ -406,10 +406,7 @@ label.btn { cursor: pointer; }
 .hero3d { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column;
   height: calc(100dvh - var(--top) - var(--tabbar) - var(--safe-b) - var(--safe-t)); min-height: 620px; }
 .hero-scene { position: absolute; inset: 0; z-index: -2; }
-.hero-scene .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hero-scene .palm { position: absolute; bottom: 0; height: 58%; width: auto; }
-.hero-scene .palm.l { left: -34px; }
-.hero-scene .palm.r { right: -34px; transform: scaleX(-1); }
+.hero-scene .sky { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 68% bottom; }
 .hero-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, rgba(10,3,24,.4) 0%, transparent 24%, transparent 52%, rgba(10,3,24,.8) 100%); }
 .hero-top { padding: 10px 12px 0; display: flex; justify-content: center; }

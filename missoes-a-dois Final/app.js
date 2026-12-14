@@ -1,6 +1,6 @@
 import { firebaseConfig } from './firebase-config.js';
 import { sceneHTML } from './scene.js';
-import { createStage, sanitizeAvatar, defaultAvatar, randomAvatar, SKINS, HAIR_COLORS, CLOTH_COLORS, OPTIONS } from './avatar3d.js';
+import { createStage, hairThumbs, sanitizeAvatar, defaultAvatar, randomAvatar, SKINS, HAIR_COLORS, CLOTH_COLORS, OPTIONS } from './avatar3d.js';
 
 /* ============================================================
    Utilidades
@@ -995,11 +995,16 @@ function mountStage() {
     if (!slot || !S.user) return;
     if (st.el.parentNode !== slot) slot.appendChild(st.el);
     st.setAvatars({ a: avatarOf(me()), b: S.partner ? avatarOf(S.partner) : null });
+    // para testar as poses: abra o app com ?coracoes=1 (até 5) no endereço
+    const test = Number(new URLSearchParams(location.search).get('coracoes'));
+    st.setMood(test || computeStats().recentAvg);
     st.resize();
   });
 }
 
-const AV_LABELS = { build: 'Corpo', height: 'Altura', skin: 'Pele', hair: 'Cabelo', hairColor: 'Cor do cabelo', beard: 'Barba', top: 'Roupa de cima', topColor: 'Cor da roupa de cima', bottom: 'Roupa de baixo', bottomColor: 'Cor da roupa de baixo', shoeColor: 'Calçado', acc: 'Acessório' };
+const AV_TABS = [['🧍', 'Corpo', ['gender', 'build', 'height', 'skin']], ['💇', 'Cabelo', ['hair', 'hairColor', 'beard']],
+  ['👗', 'Roupas', ['top', 'topColor', 'bottom', 'bottomColor', 'shoeColor']], ['🕶️', 'Extras', ['acc']]];
+const AV_LABELS = { gender: 'No beijo, você é', build: 'Corpo', height: 'Altura', skin: 'Pele', hair: 'Cabelo', hairColor: 'Cor do cabelo', beard: 'Barba', top: 'Roupa de cima', topColor: 'Cor da roupa de cima', bottom: 'Roupa de baixo', bottomColor: 'Cor da roupa de baixo', shoeColor: 'Calçado', acc: 'Acessório' };
 const AV_SWATCH = { skin: SKINS, hairColor: HAIR_COLORS, topColor: CLOTH_COLORS, bottomColor: CLOTH_COLORS, shoeColor: CLOTH_COLORS };
 const AV_ORDER = ['build', 'height', 'skin', 'hair', 'hairColor', 'beard', 'top', 'topColor', 'bottom', 'bottomColor', 'shoeColor', 'acc'];
 
@@ -1037,7 +1042,8 @@ async function openAvatarEditor(first = false) {
     <h2 class="h-gta grad">${first ? 'CRIE SEU PERSONAGEM' : 'MEU PERSONAGEM'}</h2>
     <p class="muted" style="margin:0 0 8px">${first ? 'Esse será você no casal. ' : ''}Arraste o boneco para girar.</p>
     <div id="av-prev" class="av-prev"></div>
-    <div id="av-controls">${AV_ORDER.map(k => avRow(k, ed.draft)).join('')}</div>
+    <div class="av-tabs" role="tablist">${AV_TABS.map(([ic, l], i) => `<button type="button" role="tab" data-tab="${i}" class="${i ? '' : 'on'}"><span>${ic}</span>${l}</button>`).join('')}</div>
+    <div id="av-controls">${AV_TABS.map(([, , keys], i) => `<div class="av-panel ${i ? 'hidden' : ''}" data-panel="${i}">${keys.map(k => avRow(k, ed.draft)).join('')}</div>`).join('')}</div>
     <div class="lbl">Ou use uma imagem sua</div>
     <div class="row2" style="margin-top:0"><label class="btn" for="av-file">🖼️ Escolher imagem</label><button type="button" class="btn" data-act="avatar-img-clear">Remover imagem</button></div>
     <input id="av-file" type="file" accept="image/*" hidden>
@@ -1045,11 +1051,29 @@ async function openAvatarEditor(first = false) {
     <div class="row2 av-actions"><button class="btn" data-act="avatar-random">🎲 Aleatório</button><button class="btn primary" data-act="avatar-save">SALVAR</button></div>
     ${first ? '<button class="link" data-act="avatar-skip">Fazer depois</button>' : ''}`);
   const ctl = $('#av-controls');
+  const tabs = $('.av-tabs');
+  tabs.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (!t) return;
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t));
+    ctl.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== t.dataset.tab));
+  });
+  let thumbKey = '';
+  const thumbs = () => {
+    const d = ed.draft, key = d.skin + d.hairColor + d.topColor;
+    if (key === thumbKey) return;
+    thumbKey = key;
+    hairThumbs(d).then(map => ctl.querySelectorAll('[data-k="hair"]').forEach(b => {
+      let img = b.querySelector('img');
+      if (!img) { img = document.createElement('img'); img.alt = ''; b.prepend(img); }
+      img.src = map[b.dataset.v];
+    })).catch(() => {});
+  };
   ed.sync = () => {
     ctl.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', ed.draft[b.dataset.k] === b.dataset.v));
     const dress = ed.draft.top === 'dress';
     ctl.querySelectorAll('[data-row="bottom"],[data-row="bottomColor"]').forEach(x => x.classList.toggle('hidden', dress));
     ed.stage?.setAvatars({ a: ed.draft });
+    thumbs();
   };
   ctl.addEventListener('click', e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
@@ -1170,7 +1194,7 @@ const actions = {
   'avatar-skip': () => closeSheet(),
   'avatar-img-clear': () => { const ed = S.avEditor; if (!ed) return; ed.draft.img = ''; ed.sync(); },
   'scroll-stats': () => $('#rel-stats')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  'avatar-random': () => { const ed = S.avEditor; if (!ed) return; Object.assign(ed.draft, randomAvatar()); ed.sync(); },
+  'avatar-random': () => { const ed = S.avEditor; if (!ed) return; Object.assign(ed.draft, randomAvatar(), { gender: ed.draft.gender }); ed.sync(); },
   'avatar-save': async el => {
     const ed = S.avEditor; if (!ed) return;
     el.disabled = true;

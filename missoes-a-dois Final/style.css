@@ -477,3 +477,13 @@ label.btn { cursor: pointer; }
   .hud-missions { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); }
   .hm-t { font-weight: 800; font-size: 14px; margin-bottom: 4px; }
 }
+
+/* criador de personagem */
+.av-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 18px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.av-tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 14px; font-size: 12px; font-weight: 700; }
+.av-tabs button span { font-size: 20px; }
+.av-tabs button.on { background: var(--sunset); color: #fff; }
+.av-row[data-row="hair"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); overflow: visible; }
+.av-row[data-row="hair"] .opt { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 108px; padding: 6px 4px 8px; border-radius: 16px; font-size: 11px; line-height: 1.2; }
+.av-row[data-row="hair"] img { width: 72px; height: 72px; }
+.av-row[data-row="hair"] .opt.on { background: rgba(255,61,154,.22); border: 2px solid var(--pink); }

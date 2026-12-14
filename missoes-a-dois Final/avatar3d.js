@@ -14,9 +14,10 @@ export const SKINS = ['#ffe0c7', '#f6c9a3', '#e5a877', '#c98a5b', '#a96b3f', '#7
 export const HAIR_COLORS = ['#1a1210', '#3b2417', '#6b4226', '#a5682a', '#d9a441', '#f1d98a', '#8c8c8c', '#d94a4a', '#4a7bd9', '#c43d9a'];
 export const CLOTH_COLORS = ['#ffffff', '#1c1c24', '#ff3d9a', '#ff9a3c', '#ffd23f', '#3ddc84', '#19e3d1', '#4da3ff', '#7a4dff', '#d94a4a', '#8b6b4a', '#5a6270'];
 export const OPTIONS = {
+  gender: [['auto', 'Automático'], ['f', 'Mulher'], ['m', 'Homem']],
   build: [['slim', 'Magro'], ['mid', 'Médio'], ['strong', 'Forte']],
   height: [['low', 'Baixa'], ['mid', 'Média'], ['tall', 'Alta']],
-  hair: [['bald', 'Careca'], ['buzz', 'Raspado'], ['short', 'Curto'], ['long', 'Longo'], ['ponytail', 'Rabo'], ['bun', 'Coque'], ['curly', 'Cacheado'], ['afro', 'Black power']],
+  hair: [['bald', 'Careca'], ['buzz', 'Raspado'], ['short', 'Curto'], ['long', 'Longo'], ['ponytail', 'Rabo'], ['bun', 'Coque'], ['curly', 'Cacheado'], ['afro', 'Black power'], ['curlylong', 'Cacheado longo'], ['wavy', 'Ondulado'], ['chanel', 'Chanel'], ['braids', 'Duas tranças'], ['sidebraid', 'Trança lateral'], ['boxbraids', 'Box braids']],
   beard: [['none', 'Sem'], ['stubble', 'Barba rala'], ['full', 'Barba cheia']],
   top: [['tee', 'Camiseta'], ['tank', 'Regata'], ['jacket', 'Jaqueta'], ['dress', 'Vestido']],
   bottom: [['pants', 'Calça'], ['shorts', 'Short'], ['skirt', 'Saia']],
@@ -30,6 +31,7 @@ const col = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : 
 export function sanitizeAvatar(a) {
   a = a && typeof a === 'object' ? a : {};
   return {
+    gender: pick(OPTIONS.gender, a.gender, 'auto'),
     build: pick(OPTIONS.build, a.build, 'mid'),
     height: pick(OPTIONS.height, a.height, 'mid'),
     skin: col(a.skin, SKINS[1]),
@@ -87,14 +89,17 @@ export function buildCharacter(THREE, avatar, ghost = false) {
   const shoeM = M(a.shoeColor), soleM = M('#f2f2f2');
 
   /* ---- pernas e calçados ---- */
+  const knees = [];
   for (const s of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(s * 0.088, 0.92, 0); body.add(leg);
     const upperMat = (!dress && a.bottom !== 'skirt') ? botM : skin;
     const lowerMat = (!dress && a.bottom === 'pants') ? botM : skin;
     mesh(new THREE.CylinderGeometry(0.068, 0.06, 0.46, 14), upperMat, leg, 0, -0.23, 0);
-    mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.44, 14), lowerMat, leg, 0, -0.68, 0);
-    mesh(new THREE.BoxGeometry(0.115, 0.07, 0.25), shoeM, leg, 0, -0.885, 0.045);
-    mesh(new THREE.BoxGeometry(0.12, 0.02, 0.26), soleM, leg, 0, -0.915, 0.045);
+    const knee = new THREE.Group(); knee.position.y = -0.46; leg.add(knee); knees.push(knee);
+    mesh(new THREE.SphereGeometry(0.059, 12, 10), lowerMat, knee);
+    mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.44, 14), lowerMat, knee, 0, -0.22, 0);
+    mesh(new THREE.BoxGeometry(0.115, 0.07, 0.25), shoeM, knee, 0, -0.425, 0.045);
+    mesh(new THREE.BoxGeometry(0.12, 0.02, 0.26), soleM, knee, 0, -0.455, 0.045);
   }
 
   /* ---- quadril, saia e vestido ---- */
@@ -120,7 +125,7 @@ export function buildCharacter(THREE, avatar, ghost = false) {
   }
   mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.1, 12), skin, torso, 0, 0.29, 0);
 
-  const arms = [];
+  const arms = [], elbows = [];
   for (const s of [-1, 1]) {
     const sh = new THREE.Group(); sh.position.set(s * (W + 0.025), 0.21, 0); sh.rotation.z = s * 0.1; torso.add(sh);
     const full = a.top === 'jacket';
@@ -133,7 +138,7 @@ export function buildCharacter(THREE, avatar, ghost = false) {
     mesh(new THREE.SphereGeometry(0.044, 12, 10), sleeveMat, elbow);
     mesh(new THREE.CylinderGeometry(0.043, 0.036, 0.27, 12), sleeveMat, elbow, 0, -0.135, 0);
     mesh(new THREE.SphereGeometry(0.043, 12, 10), skin, elbow, 0, -0.29, 0);
-    arms.push(sh);
+    arms.push(sh); elbows.push(elbow);
   }
 
   /* ---- cabeça e rosto ---- */
@@ -166,7 +171,49 @@ export function buildCharacter(THREE, avatar, ghost = false) {
     const base = new THREE.Group(); base.scale.set(1, 1.14, 1.05); head.add(base);
     const tilt = new THREE.Group(); tilt.rotation.x = -0.5; base.add(tilt);
     const cap = (r, th) => mesh(new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, Math.PI * th), hairM, tilt);
+    const ball = (r, x, y, z) => mesh(new THREE.SphereGeometry(r, 8, 8), hairM, head, x, y, z);
+    // mechas em volta das laterais e da nuca (o rosto fica livre)
+    const around = (n, R, fn) => { for (let i = 0; i < n; i++) { const t = Math.PI * (0.45 + 1.1 * i / (n - 1)); fn(Math.sin(t) * R, Math.cos(t) * R, i); } };
+    const braid = (p, q, r, n) => {
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, z = i % 2 ? r * 0.35 : -r * 0.35;
+        ball(r * (1 - t * 0.3), p[0] + (q[0] - p[0]) * t + z, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t).scale.y = 1.2;
+      }
+      mesh(new THREE.SphereGeometry(r * 0.75, 8, 8), M('#ff3d9a'), head, q[0], q[1] - r * 0.8, q[2]);
+    };
     switch (a.hair) {
+      case 'curlylong': {
+        cap(0.134, 0.47);
+        for (let row = 0; row < 7; row++) around(9 + (row % 2), 0.13 + row * 0.006, (x, z) => ball(0.045, x, 0.06 - row * 0.062, z - 0.02 - row * 0.008));
+        for (let i = -3; i <= 3; i++) ball(0.035, i * 0.036, 0.135 - Math.abs(i) * 0.012, 0.07);
+        break;
+      }
+      case 'wavy': {
+        cap(0.134, 0.47);
+        for (let row = 0; row < 8; row++) around(9, 0.125 + (row % 2) * 0.018, (x, z) => ball(0.042, x, 0.03 - row * 0.052, z - 0.025 - row * 0.008));
+        break;
+      }
+      case 'chanel': {
+        cap(0.136, 0.48);
+        around(13, 0.118, (x, z) => ball(0.05, x, -0.04, z - 0.01).scale.set(0.9, 2.1, 0.9));
+        break;
+      }
+      case 'braids': {
+        cap(0.134, 0.48);
+        for (const s of [-1, 1]) braid([s * 0.12, -0.02, 0], [s * 0.12, -0.46, 0.13], 0.038, 11);
+        break;
+      }
+      case 'sidebraid': {
+        cap(0.134, 0.48);
+        ball(0.075, -0.05, -0.04, -0.09);
+        braid([0.09, -0.07, -0.06], [0.11, -0.5, 0.14], 0.052, 10);
+        break;
+      }
+      case 'boxbraids': {
+        cap(0.135, 0.48);
+        around(15, 0.135, (x, z) => braid([x * 0.95, 0.02, z], [x * 1.25, -0.42, z * 1.1 - 0.05], 0.019, 14));
+        break;
+      }
       case 'buzz': cap(0.128, 0.45); break;
       case 'short': {
         cap(0.133, 0.46);
@@ -234,7 +281,7 @@ export function buildCharacter(THREE, avatar, ghost = false) {
 
   const hs = { low: 0.94, mid: 1, tall: 1.07 }[a.height];
   body.scale.setScalar(hs);
-  g.userData = { head, torso, arms };
+  g.userData = { head, torso, arms, elbows, knees, hs };
   return g;
 }
 
@@ -268,7 +315,7 @@ function disposeTree(obj) {
    ============================================================ */
 function fallback(el, msg) {
   el.innerHTML = `<div class="av-fallback">${msg}</div>`;
-  return { el, setAvatars() {}, resize() {}, dispose() {} };
+  return { el, setAvatars() {}, setMood() {}, resize() {}, dispose() {} };
 }
 
 export async function createStage({ mode = 'pair' } = {}) {
@@ -348,10 +395,71 @@ export async function createStage({ mode = 'pair' } = {}) {
   ro?.observe(el);
   resize();
 
+  /* ---- poses conforme os corações do casal (1 a 5) ---- */
+  let mood = 3, list = [null, null];
+  const balloons = pair ? ['@#$%&!', '#@*!$#'].map((txt, i) => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.strokeStyle = '#1b1020'; x.lineWidth = 8;
+    x.beginPath(); x.ellipse(160, 75, 150, 66, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+    const tx = i ? 110 : 210;
+    x.beginPath(); x.moveTo(tx - 25, 134); x.lineTo(i ? 80 : 240, 176); x.lineTo(tx + 25, 137); x.fill(); x.stroke();
+    x.fillStyle = i ? '#d9266f' : '#5b1a9b'; x.font = '900 54px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(txt, 160, 78);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(0.62, 0.35, 1); sp.position.set(i ? 0.5 : -0.5, 2.06, 0); sp.visible = false;
+    root.add(sp); return sp;
+  }) : [];
+
+  // quem é "ela" no beijo: o que foi escolhido no perfil; no automático, deduz pelo visual
+  const femScore = v => {
+    const a = sanitizeAvatar(v || {});
+    if (a.gender !== 'auto') return a.gender === 'f' ? 10 : -10;
+    return (a.beard !== 'none' ? -3 : 0) + (a.top === 'dress' || a.bottom === 'skirt' ? 2 : 0) +
+      (['long', 'ponytail', 'bun', 'curlylong', 'wavy', 'chanel', 'braids', 'sidebraid', 'boxbraids'].includes(a.hair) ? 1 : 0);
+  };
+
+  function applyPose() {
+    if (!pair) return;
+    const her = femScore(list[0]) > femScore(list[1]) ? 0 : 1;
+    const x = [0, 0.27, 0.6, 0.5, 0.4, 0.14][mood];
+    const face = Math.PI / 2;
+    const ry = [0, -face, -0.75, 0.28, 0.6, face][mood];
+    const meet = 1.6 * chars.reduce((n, c) => n + (c?.userData.hs || 1), 0) / 2;
+    chars.forEach((c, i) => {
+      if (!c) return;
+      const u = c.userData, d = i ? 1 : -1; // d: lado do palco
+      c.position.x = d * x; c.rotation.y = -d * ry;
+      if (u.sprite) return;
+      const inner = i ? 0 : 1; // braço virado para o par
+      u.base = { hy: 0, hx: 0, hz: 0, arm: [0, 0] };
+      u.head.position.y = 1.6;
+      u.arms.forEach((sh, k) => {
+        const s = k ? 1 : -1, el = u.elbows[k];
+        sh.rotation.z = s * 0.1; el.rotation.set(-0.25, 0, 0);
+        if (mood <= 2) { u.base.arm[k] = -0.35; el.rotation.set(-1.1, 0, -s * 1.25); }
+        if (mood === 4 && k === inner) sh.rotation.z = s * 0.48;
+        if (mood === 5) { u.base.arm[k] = -1.15; sh.rotation.z = -s * 0.08; el.rotation.x = -0.55; }
+      });
+      u.knees.forEach((kn, k) => { kn.rotation.x = mood === 5 && i === her && k === her ? 1.9 : 0; });
+      if (mood === 1) u.base.hy = -d * face; // olha para a tela
+      if (mood === 2) { u.base.hx = 0.22; u.base.hy = d * 0.3; }
+      if (mood === 4) u.base.hy = -d * 0.4;
+      if (mood === 5) { u.head.position.y = meet / u.hs; u.base.hz = 0.14; }
+    });
+    balloons.forEach((b, i) => { b.visible = mood === 1 && !!chars[i]; });
+    heart.visible = mood >= 3;
+  }
+
+  function setMood(m) {
+    const v = m == null ? 3 : Math.max(1, Math.min(5, Math.round(m)));
+    if (v !== mood) { mood = v; applyPose(); }
+  }
+
   /* ---- personagens ---- */
   let lastKey = '';
   function setAvatars({ a, b } = {}) {
-    const list = pair ? [a, b] : [a];
+    list = pair ? [a, b] : [a];
     const key = JSON.stringify(list);
     if (key === lastKey) return;
     lastKey = key;
@@ -362,6 +470,7 @@ export async function createStage({ mode = 'pair' } = {}) {
       c.userData.phase = i * 1.7;
       root.add(c); chars[i] = c;
     });
+    applyPose();
   }
 
   /* ---- loop ---- */
@@ -384,10 +493,11 @@ export async function createStage({ mode = 'pair' } = {}) {
         return;
       }
       u.torso.scale.y = 1 + Math.sin(t * 1.7 + p) * 0.008;
-      u.head.rotation.y = Math.sin(t * 0.6 + p) * 0.15;
-      u.head.rotation.x = Math.sin(t * 0.9 + p) * 0.03;
-      u.arms[0].rotation.x = Math.sin(t * 1.2 + p) * 0.04;
-      u.arms[1].rotation.x = -Math.sin(t * 1.2 + p) * 0.04;
+      const b = u.base || { hy: 0, hx: 0, hz: 0, arm: [0, 0] };
+      const calm = pair && (mood === 5 || mood === 1) ? 0.1 : 1;
+      u.head.rotation.set(b.hx + Math.sin(t * 0.9 + p) * 0.03 * calm, b.hy + Math.sin(t * 0.6 + p) * 0.15 * calm, b.hz);
+      u.arms[0].rotation.x = b.arm[0] + Math.sin(t * 1.2 + p) * 0.04 * calm;
+      u.arms[1].rotation.x = b.arm[1] - Math.sin(t * 1.2 + p) * 0.04 * calm;
     });
     if (heart) { heart.rotation.y = t * 0.9; heart.position.y = 2.02 + Math.sin(t * 1.6) * 0.04; heart.scale.setScalar(0.22 * (1 + Math.sin(t * 3.2) * 0.04)); }
     renderer.render(scene, camera);
@@ -404,5 +514,25 @@ export async function createStage({ mode = 'pair' } = {}) {
     el.remove();
   }
 
-  return { el, setAvatars, resize, dispose };
+  return { el, setAvatars, setMood, resize, dispose };
+}
+
+// Miniaturas dos penteados, desenhadas com as cores do próprio personagem.
+export async function hairThumbs(avatar) {
+  const THREE = await loadThree();
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(144, 144, false);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff0e0, 0x553377, 2));
+  const sun = new THREE.DirectionalLight(0xffd2aa, 1.6); sun.position.set(2, 3, 3); scene.add(sun);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 10);
+  cam.position.set(0, 1.48, 1.45); cam.lookAt(0, 1.44, 0);
+  const out = {};
+  for (const [hair] of OPTIONS.hair) {
+    const c = buildCharacter(THREE, { ...avatar, hair, height: 'mid', acc: 'none' });
+    c.rotation.y = 0.55; scene.add(c); r.render(scene, cam);
+    out[hair] = r.domElement.toDataURL(); scene.remove(c); disposeTree(c);
+  }
+  r.dispose(); r.forceContextLoss();
+  return out;
 }

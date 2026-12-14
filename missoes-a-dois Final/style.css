@@ -487,3 +487,10 @@ label.btn { cursor: pointer; }
 .av-row[data-row="hair"] .opt { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 108px; padding: 6px 4px 8px; border-radius: 16px; font-size: 11px; line-height: 1.2; }
 .av-row[data-row="hair"] img { width: 72px; height: 72px; }
 .av-row[data-row="hair"] .opt.on { background: rgba(255,61,154,.22); border: 2px solid var(--pink); }
+
+/* Endereços salvos (Casa / Trabalho) e CEP */
+.chip.saved { border-color: var(--blue); }
+.poi.saved { border-color: var(--blue); }
+.pop .btn + .btn { margin-top: 6px; }
+.pop-row { display: flex; gap: 6px; margin-top: 8px; }
+.pop-row .btn { flex: 1; margin-top: 0 !important; }

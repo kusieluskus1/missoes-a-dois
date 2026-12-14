@@ -85,7 +85,7 @@ export function createDemoBackend() {
   return {
     mode: 'demo',
     onAuth(cb) {
-      setTimeout(() => cb({ uid: uid(), name: data.couple.names[uid()], coupleId: 'DEMO42', avatar: data.couple.avatars?.[uid()] || null }), 250);
+      setTimeout(() => cb({ uid: uid(), name: data.couple.names[uid()], coupleId: 'DEMO42', avatar: data.couple.avatars?.[uid()] || null, places: data.couple.places?.[uid()] || {} }), 250);
     },
     signOut() { this.reset(); },
     subCouple: cb => sub('couple', cb),
@@ -109,6 +109,7 @@ export function createDemoBackend() {
     async updateName(n) { mut('couple', d => { d.couple.names[uid()] = n; }); },
     async leaveCouple() { this.reset(); },
     async setAvatar(av) { mut('couple', d => { d.couple.avatars = d.couple.avatars || {}; d.couple.avatars[uid()] = av; }); },
+    async setPlaces(p) { mut('couple', d => { d.couple.places = d.couple.places || {}; d.couple.places[uid()] = p; }); },
     switchUser() { try { localStorage.setItem(UKEY, uid() === EU ? ELA : EU); } catch {} location.reload(); },
     reset() { try { localStorage.removeItem(KEY); localStorage.removeItem(UKEY); } catch {} location.reload(); }
   };

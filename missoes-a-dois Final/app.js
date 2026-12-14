@@ -53,7 +53,7 @@ const S = {
   unsubs: [], map: null, layers: {}, playerMarkers: {}, accCircles: {},
   myPos: null, lastSent: null, lastAddr: null, watchId: null, beat: null,
   sharing: LS.get('mad_sharing', true),
-  poisOn: false, pois: [], poiCache: {}, searchHits: [], tempMarker: null,
+  poisOn: false, pois: [], poiCache: {}, searchHits: [], tempMarker: null, places: {}, savedMarkers: {},
   drawerFilter: 'forme', drawerOpen: false, tab: 'map',
   draft: null, rateDraft: null, prompted: new Set(),
   centeredOnce: false, sessionStart: Date.now(), seenMsg: new Set(), seenMission: {},
@@ -95,6 +95,7 @@ function showScreen(name) {
 function handleUser(u) {
   stopSession();
   S.user = u;
+  S.places = u?.places || {};
   if (!u) {
     showScreen('auth');
     const re = S.be.takeRedirectError?.();
@@ -276,12 +277,14 @@ function initMap() {
   const tint = document.createElement('div'); tint.className = 'map-tint'; $('#map').appendChild(tint);
   S.layers.pois = L.layerGroup().addTo(map);
   S.layers.missions = L.layerGroup().addTo(map);
+  S.layers.saved = L.layerGroup().addTo(map);
   map.on('contextmenu', e => {
     openMissionForm({ place: { name: 'Ponto marcado no mapa', lat: e.latlng.lat, lng: e.latlng.lng, cat: 'Ponto' } });
   });
   let t;
   map.on('moveend', () => { if (S.poisOn) { clearTimeout(t); t = setTimeout(loadPois, 500); } });
   S.map = map;
+  renderSaved();
 }
 
 function playerIcon(uid, loc) {
@@ -423,7 +426,7 @@ async function loadPois() {
   });
 }
 function poiPopup(p, ref) {
-  return `<div class="pop"><div class="pop-cat">${p.emoji} ${esc(p.cat)}</div><div class="pop-name">${esc(p.name)}</div>${p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : ''}<button class="btn primary sm" data-act="place-mission" data-ref="${ref}">🎯 CRIAR MISSÃO AQUI</button></div>`;
+  return `<div class="pop"><div class="pop-cat">${p.emoji} ${esc(p.cat)}</div><div class="pop-name">${esc(p.name)}</div>${p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : ''}<button class="btn primary sm" data-act="place-mission" data-ref="${ref}">🎯 CRIAR MISSÃO AQUI</button><div class="pop-row"><button class="btn sm" data-act="save-place" data-k="casa" data-ref="${ref}">🏠 Salvar como Casa</button><button class="btn sm" data-act="save-place" data-k="trabalho" data-ref="${ref}">💼 Salvar como Trabalho</button></div></div>`;
 }
 function togglePois() {
   S.poisOn = !S.poisOn;
@@ -431,13 +434,70 @@ function togglePois() {
   if (S.poisOn) loadPois(); else S.layers.pois.clearLayers();
 }
 
-/* ---------- Busca (Nominatim) ---------- */
+/* ---------- Busca (Nominatim + ViaCEP) ---------- */
+const CEP_RE = /^\s*(?:cep\s*:?\s*)?(\d{5})[-.\s]?(\d{3})\s*$/i;
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=pt-BR&addressdetails=1&countrycodes=br';
+
+function showHits(box, emptyMsg) {
+  box.innerHTML = S.searchHits.length
+    ? S.searchHits.map((h, i) => `<button class="sr" data-act="search-pick" data-i="${i}"><b>${h.emoji} ${esc(h.name)}</b><small>${esc(h.address)}</small></button>`).join('')
+    : `<div class="sr muted">${emptyMsg}</div>`;
+}
+async function geocodeOne(q) {
+  const r = await fetch(`${NOMINATIM}&limit=1&q=${encodeURIComponent(q)}`);
+  const j = await r.json();
+  return j[0] ? { lat: +j[0].lat, lng: +j[0].lon } : null;
+}
+// Busca por CEP: ViaCEP descobre a rua/bairro/cidade e o Nominatim acha o ponto no mapa.
+async function searchCep(d8) {
+  const fmt = `${d8.slice(0, 5)}-${d8.slice(5)}`;
+  let a = null;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${d8}/json/`);
+    const j = await r.json();
+    if (!j.erro) a = j;
+    else return { hits: [], msg: `CEP ${fmt} não encontrado.` };
+  } catch { /* ViaCEP fora do ar: tenta direto pelo CEP no Nominatim */ }
+  if (!a) {
+    const r = await fetch(`${NOMINATIM}&limit=1&postalcode=${fmt}`);
+    const j = await r.json();
+    if (!j[0]) return { hits: [], msg: 'Não consegui consultar esse CEP agora. Tente de novo em instantes.' };
+    return { hits: [{ name: `CEP ${fmt}`, lat: +j[0].lat, lng: +j[0].lon, emoji: '📮', cat: 'CEP', address: j[0].display_name.split(',').slice(0, 3).join(',').trim() }] };
+  }
+  const tries = [
+    { parts: [a.logradouro, a.bairro, a.localidade, a.uf], exact: !!a.logradouro },
+    { parts: [a.bairro, a.localidade, a.uf], exact: false },
+    { parts: [a.localidade, a.uf], exact: false }
+  ];
+  for (const t of tries) {
+    const q = t.parts.filter(Boolean).join(', ');
+    if (!q || (!t.exact && t !== tries[0] && !t.parts[0])) continue;
+    const pt = await geocodeOne(`${q}, Brasil`);
+    if (pt) {
+      const name = a.logradouro || a.bairro || a.localidade;
+      const addr = [a.logradouro ? a.bairro : '', `${a.localidade} - ${a.uf}`, `CEP ${fmt}`].filter(Boolean).join(', ') + (t.exact ? '' : ' (local aproximado)');
+      return { hits: [{ name, lat: pt.lat, lng: pt.lng, emoji: '📮', cat: 'CEP', address: addr }] };
+    }
+  }
+  return { hits: [], msg: `Achei o CEP ${fmt}, mas não consegui localizar no mapa.` };
+}
+
 $('#search-form').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('#search-input').value.trim();
   const box = $('#search-results');
   if (!q) { box.classList.add('hidden'); return; }
   box.innerHTML = '<div class="sr muted">Buscando…</div>'; box.classList.remove('hidden');
+  const cep = q.match(CEP_RE);
+  if (cep) {
+    try {
+      const { hits, msg } = await searchCep(cep[1] + cep[2]);
+      S.searchHits = hits;
+      showHits(box, msg || 'CEP não encontrado.');
+      if (hits.length) pickSearch(0);
+    } catch { box.innerHTML = '<div class="sr muted">Sem conexão com a busca.</div>'; }
+    return;
+  }
   const c = S.map.getCenter();
   const d = 0.25;
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=pt-BR&addressdetails=1&q=${encodeURIComponent(q)}&viewbox=${c.lng - d},${c.lat + d},${c.lng + d},${c.lat - d}`;
@@ -448,9 +508,7 @@ $('#search-form').addEventListener('submit', async e => {
       const name = x.name || x.display_name.split(',')[0];
       return { name, lat: +x.lat, lng: +x.lon, emoji, cat: x.category === 'shop' || x.category === 'amenity' ? cat : 'Endereço', address: x.display_name.split(',').slice(1, 4).join(',').trim() };
     });
-    box.innerHTML = S.searchHits.length
-      ? S.searchHits.map((h, i) => `<button class="sr" data-act="search-pick" data-i="${i}"><b>${h.emoji} ${esc(h.name)}</b><small>${esc(h.address)}</small></button>`).join('')
-      : '<div class="sr muted">Nada encontrado. Tente outro nome.</div>';
+    showHits(box, 'Nada encontrado. Tente outro nome ou um CEP.');
   } catch { box.innerHTML = '<div class="sr muted">Sem conexão com a busca.</div>'; }
 });
 function pickSearch(i) {
@@ -463,6 +521,51 @@ function pickSearch(i) {
   }).addTo(S.map).bindPopup(poiPopup(h, `search:${i}`), { className: 'neon-pop' });
   flyTo(h.lat, h.lng, 17);
   setTimeout(() => S.tempMarker?.openPopup(), 900);
+}
+/* ---------- Endereços salvos (Casa / Trabalho) ---------- */
+const SAVED = { casa: ['🏠', 'Casa'], trabalho: ['💼', 'Trabalho'] };
+function savedPopup(k, p) {
+  return `<div class="pop"><div class="pop-cat">${p.emoji} ${esc(p.cat)}</div><div class="pop-name">${esc(p.name)}</div>${p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : ''}<button class="btn primary sm" data-act="saved-mission" data-k="${k}">🎯 CRIAR MISSÃO AQUI</button><div class="pop-row"><button class="btn sm" data-act="saved-change" data-k="${k}">✏️ Alterar</button><button class="btn sm danger" data-act="saved-remove" data-k="${k}">🗑️ Remover</button></div></div>`;
+}
+function renderSaved() {
+  if (!S.map || !S.layers.saved) return;
+  S.layers.saved.clearLayers(); S.savedMarkers = {};
+  for (const k of Object.keys(SAVED)) {
+    const p = S.places?.[k];
+    $(`#chip-${k}`)?.classList.toggle('saved', !!p);
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    S.savedMarkers[k] = L.marker([p.lat, p.lng], {
+      icon: L.divIcon({ className: 'poi-wrap', iconSize: [36, 36], iconAnchor: [18, 18], html: `<div class="poi big saved"><span>${p.emoji}</span></div>` }),
+      zIndexOffset: 400
+    }).addTo(S.layers.saved).bindPopup(savedPopup(k, p), { className: 'neon-pop' });
+  }
+}
+async function persistPlaces(next) {
+  await S.be.setPlaces(next);
+  S.places = next; if (S.user) S.user.places = next;
+  renderSaved();
+}
+async function savePlace(k, p) {
+  const [emoji, label] = SAVED[k];
+  const address = [p.cat === 'CEP' || p.cat === 'Endereço' ? p.name : '', p.address].filter(Boolean).join(', ') || p.name || '';
+  const place = { name: label, lat: p.lat, lng: p.lng, cat: label, emoji, address };
+  try {
+    await persistPlaces({ ...S.places, [k]: place });
+    S.map.closePopup(); S.tempMarker?.remove(); S.tempMarker = null;
+    flyTo(p.lat, p.lng, 17);
+    setTimeout(() => S.savedMarkers[k]?.openPopup(), 900);
+    toast(`${emoji} ${label} salvo!`);
+  } catch (x) { toast(x.message || 'Não foi possível salvar o endereço.'); }
+}
+function gotoSaved(k) {
+  const p = S.places?.[k];
+  if (!p) {
+    toast(`Busque o endereço (ou CEP) e toque em “Salvar como ${SAVED[k][1]}”.`, 4200);
+    setTimeout(() => $('#search-input').focus(), 200);
+    return;
+  }
+  setTab('map'); flyTo(p.lat, p.lng, 17);
+  setTimeout(() => S.savedMarkers[k]?.openPopup(), 900);
 }
 function placeFromRef(ref) {
   const [kind, i] = ref.split(':');
@@ -1214,6 +1317,16 @@ const actions = {
   'mission': el => openMissionDetail(el.dataset.id),
   'new-mission': () => openMissionForm(),
   'toggle-pois': togglePois,
+  'goto-place': el => gotoSaved(el.dataset.k),
+  'save-place': el => { const p = placeFromRef(el.dataset.ref); if (p) savePlace(el.dataset.k, p); },
+  'saved-mission': el => { const p = S.places?.[el.dataset.k]; S.map.closePopup(); if (p) openMissionForm({ place: { ...p }, emoji: p.emoji }); },
+  'saved-change': el => { S.map.closePopup(); toast(`Busque o novo endereço (ou CEP) e toque em “Salvar como ${SAVED[el.dataset.k][1]}”.`, 4200); setTimeout(() => $('#search-input').focus(), 200); },
+  'saved-remove': async el => {
+    const k = el.dataset.k;
+    if (!confirm(`Remover ${SAVED[k][1]} do mapa?`)) return;
+    const next = { ...S.places }; delete next[k];
+    try { await persistPlaces(next); S.map.closePopup(); toast('Endereço removido.'); } catch (x) { toast(x.message || 'Não foi possível remover.'); }
+  },
   'pick-hint': () => toast('Segure o dedo em qualquer ponto do mapa para criar uma missão ali.'),
   'center-me': () => { closeSheet(); centerOn(me()); },
   'center-partner': () => { closeSheet(); if (S.partner) centerOn(S.partner); else toast('Seu amor ainda não entrou no casal.'); },

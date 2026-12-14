@@ -106,10 +106,12 @@
         <div class="map-top">
           <form id="search-form" class="search">
             <span>🔎</span>
-            <input id="search-input" placeholder="Buscar comércio ou endereço" autocomplete="off">
+            <input id="search-input" placeholder="Buscar comércio, endereço ou CEP" autocomplete="off">
           </form>
           <div id="search-results" class="search-results hidden"></div>
           <div class="chips">
+            <button class="chip" id="chip-casa" data-act="goto-place" data-k="casa">🏠 Casa</button>
+            <button class="chip" id="chip-trabalho" data-act="goto-place" data-k="trabalho">💼 Trabalho</button>
             <button class="chip" id="chip-pois" data-act="toggle-pois">🏪 Comércios</button>
             <button class="chip" data-act="pick-hint">📍 Segure no mapa para marcar um ponto</button>
           </div>

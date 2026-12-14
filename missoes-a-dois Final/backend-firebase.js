@@ -39,7 +39,7 @@ export async function createFirebaseBackend(config) {
     }
     uid = u.uid;
     coupleId = p.coupleId || null;
-    return { uid: u.uid, name: p.name, coupleId, avatar: p.avatar || null };
+    return { uid: u.uid, name: p.name, coupleId, avatar: p.avatar || null, places: p.places || {} };
   }
 
   function friendly(e) {
@@ -194,6 +194,11 @@ export async function createFirebaseBackend(config) {
     setAvatar: wrap(async av => {
       await F.setDoc(F.doc(db, 'users', uid), { avatar: av }, { merge: true });
       if (coupleId) await F.updateDoc(F.doc(db, 'couples', coupleId), { [`avatars.${uid}`]: av });
+    }),
+
+    // Endereços salvos (Casa, Trabalho): ficam no seu perfil, só você vê.
+    setPlaces: wrap(async places => {
+      await F.setDoc(F.doc(db, 'users', uid), { places }, { merge: true });
     }),
 
     subCouple(cb) {
